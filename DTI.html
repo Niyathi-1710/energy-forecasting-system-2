@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Energy Forecasting System</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Mermaid for flowchart -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#e9fbf1; --card:#ffffff; --accent:#196f54; --muted:#546e63;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#f7fff9 0%,#e9fbf1 100%);color:#08321e}
+    .wrap{max-width:1100px;margin:18px auto;padding:18px}
+    header{display:flex;align-items:center;gap:12px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#6ee7b7,#0f766e);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:18px}
+    h1{margin:0;font-size:20px;color:var(--accent)}
+    .small{font-size:13px;color:var(--muted)}
+    .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 8px 24px rgba(8,50,30,0.06)}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:16px}
+    label{display:block;margin:8px 0 6px;font-weight:600;color:#124f3e}
+    input[type=text], input[type=password], select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6f3ec}
+    button{background:var(--accent);color:white;border:0;padding:9px 12px;border-radius:10px;cursor:pointer}
+    .muted{color:var(--muted)}
+    .hidden{display:none}
+    .flex{display:flex;gap:8px;align-items:center}
+    .weather-box{padding:12px;border-radius:10px;background:linear-gradient(180deg,#ffffff,#f1fff6);margin-bottom:12px}
+    .alert{padding:10px;border-radius:8px;margin-top:8px;background:#fff4f4;color:#8b1717}
+    footer{margin-top:16px;font-size:13px;color:var(--muted)}
+    .controls{display:flex;gap:8px;align-items:center}
+    .nav{display:flex;gap:8px}
+    .pill{padding:6px 10px;background:#f0fff6;border-radius:999px;border:1px solid rgba(15,118,110,0.08);color:var(--accent);font-weight:600}
+    @media(max-width:980px){ .grid{grid-template-columns:1fr} .weather-box{margin-bottom:8px} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">EFS</div>
+      <div>
+        <h1>Energy Forecasting System</h1>
+        <div class="small">Nature-themed interactive forecasting — client-side demo</div>
+      </div>
+      <div style="margin-left:auto" class="nav">
+        <div id="signedAs" class="small muted"></div>
+        <button id="btnDashboard" style="display:none" onclick="showView('home')">Dashboard</button>
+        <button id="btnSurvey" style="display:none" onclick="showView('survey')">Survey</button>
+        <button onclick="downloadStoredData()" style="background:#0b8c6b">Save data</button>
+      </div>
+    </header>
+
+    <!-- Auth Card -->
+    <section id="authCard" class="card" style="margin-top:16px">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="flex:1;">
+          <label>Name</label>
+          <input id="nameInput" type="text" placeholder="Your name" />
+        </div>
+        <div style="width:220px">
+          <label>Password</label>
+          <input id="passInput" type="password" placeholder="password" />
+        </div>
+        <div class="flex" style="margin-left:auto">
+          <button onclick="registerUser()">Sign up</button>
+          <button onclick="loginUser()" style="background:#146356">Login</button>
+        </div>
+      </div>
+      <div class="small muted" style="margin-top:8px">All data is stored locally in your browser and can be downloaded.</div>
+    </section>
+
+    <div class="grid">
+      <main>
+
+        <!-- Survey -->
+        <div id="surveyCard" class="card hidden">
+          <h3>Quick Survey (Start here)</h3>
+          <div class="small">Answers personalize forecasts</div>
+
+          <div style="margin-top:12px">
+            <label>1) What do you use energy for?</label>
+            <select id="useFor">
+              <option value="household">Household</option>
+              <option value="community">Community</option>
+              <option value="industry">Industry / Factory</option>
+            </select>
+
+            <label>2) How many hours do you consume energy per day?</label>
+            <input id="hoursPerDay" type="text" placeholder="e.g. 5" />
+            <div id="hoursError" class="small alert hidden">Invalid input. Enter numeric hours (e.g., 5 or 7.5)</div>
+
+            <label>3) Do you have a solar panel?</label>
+            <select id="hasSolar">
+              <option value="no">No</option>
+              <option value="yes">Yes</option>
+            </select>
+
+            <label style="margin-top:8px">4) Choose model (demo):</label>
+            <select id="modelSelect">
+              <option value="LinearRegression">Linear Regression (fast)</option>
+              <option value="ARIMA">ARIMA (simulated)</option>
+              <option value="LSTM">LSTM (simulated)</option>
+              <option value="RandomForest">Random Forest (simulated)</option>
+            </select>
+
+            <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+              <button onclick="submitSurvey()">Submit survey</button>
+              <button onclick="downloadStoredData()" style="background:#0b8c6b">Save data to file</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Home / Dashboard -->
+        <div id="homeCard" class="card hidden" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h3>Forecast Dashboard</h3>
+              <div class="small">Model: <span id="currentModel">LinearRegression</span></div>
+            </div>
+            <div class="controls">
+              <input id="hoursHome" type="text" placeholder="Hours per day (e.g. 5)" style="width:160px;padding:8px;border-radius:8px;border:1px solid #e6f3ec" />
+              <button onclick="updateFromHome()">Predict</button>
+              <select id="modelSelectHome" onchange="switchModel(this.value)">
+                <option>LinearRegression</option>
+                <option>ARIMA</option>
+                <option>LSTM</option>
+                <option>RandomForest</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top:16px">
+            <canvas id="energyChart" height="220"></canvas>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap">
+            <div class="card" style="padding:10px;min-width:180px">
+              <div class="small">Past 7-day avg</div>
+              <div id="pastAvg" style="font-weight:700">-</div>
+            </div>
+            <div class="card" style="padding:10px;min-width:220px">
+              <div class="small">Next 7-day predicted avg</div>
+              <div id="predAvg" style="font-weight:700">-</div>
+            </div>
+            <div id="alertCard" class="card" style="padding:10px;min-width:220px;background:#fffbe6;border:1px solid #f7e1a6">
+              <div class="small">Alert</div>
+              <div id="mlAlert" style="font-weight:700;color:#7a4b00">-</div>
+            </div>
+          </div>
+
+          <div class="flowchart card" style="margin-top:12px">
+            <h4 style="margin:0">Transparency flowchart</h4>
+            <div class="small">How input flows to forecast</div>
+            <div id="mermaidArea" style="margin-top:10px"></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label class="small">Upload CSV to replace history (format: YYYY-MM-DD,kwh)</label><br/>
+            <input type="file" id="csvUpload" accept=".csv" onchange="handleFileUpload(event)" />
+          </div>
+
+        </div>
+
+      </main>
+
+      <aside>
+        <div class="card weather-box" id="weatherBox">
+          <h4 style="margin:0">Weather</h4>
+          <div id="weatherContent" class="small muted" style="margin-top:8px">Demo weather — set API key to enable real weather</div>
+          <div style="margin-top:10px" class="small muted">To enable live weather, open console and run <code>setWeatherApiKey('YOUR_KEY')</code></div>
+        </div>
+
+        <div class="card" style="padding:12px">
+          <h4 style="margin:0">Week Analysis</h4>
+          <div id="weekAnalysis" class="small muted" style="margin-top:8px">No data yet</div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="small muted">Demo — data stored locally. Use "Save data" to download a JSON file.</footer>
+  </div>
+
+<script>
+  // Initialize mermaid
+  mermaid.initialize({ startOnLoad: false });
+
+  // State stored in localStorage keys
+  const USERS_KEY = 'efs_users_v2';
+  const CUR_USER_KEY = 'efs_currentUser_v2';
+  const RESP_KEY = 'efs_responses_v2';
+  const HIST_KEY = 'efs_history_v2';
+
+  // Chart
+  let energyChart = null;
+
+  // Helpers
+  function setSignedAs(name){
+    const el = document.getElementById('signedAs');
+    if(name){ el.textContent = 'Signed in: ' + name; document.getElementById('btnDashboard').style.display='inline-block'; document.getElementById('btnSurvey').style.display='inline-block'; }
+    else { el.textContent=''; document.getElementById('btnDashboard').style.display='none'; document.getElementById('btnSurvey').style.display='none'; }
+  }
+
+  function registerUser(){
+    const name = document.getElementById('nameInput').value.trim();
+    const pass = document.getElementById('passInput').value;
+    if(!name || !pass){ alert('Please enter name and password'); return; }
+    const users = JSON.parse(localStorage.getItem(USERS_KEY)||'{}');
+    if(users[name]){ alert('User exists. Login instead or pick another name.'); return; }
+    users[name] = { pass: btoa(pass), created: new Date().toISOString() };
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    localStorage.setItem(CUR_USER_KEY, name);
+    setSignedAs(name);
+    showView('survey');
+  }
+
+  function loginUser(){
+    const name = document.getElementById('nameInput').value.trim();
+    const pass = document.getElementById('passInput').value;
+    const users = JSON.parse(localStorage.getItem(USERS_KEY)||'{}');
+    if(!users[name]){ alert('User not found. Please sign up.'); return; }
+    if(users[name].pass !== btoa(pass)){ alert('Wrong password'); return; }
+    localStorage.setItem(CUR_USER_KEY, name);
+    setSignedAs(name);
+    showView('survey');
+  }
+
+  function showView(v){
+    document.getElementById('surveyCard').classList.add('hidden');
+    document.getElementById('homeCard').classList.add('hidden');
+    document.getElementById('authCard').classList.remove('hidden');
+    // If user is present, hide auth
+    const cur = localStorage.getItem(CUR_USER_KEY);
+    if(cur) document.getElementById('authCard').classList.add('hidden');
+
+    if(v==='survey'){
+      document.getElementById('surveyCard').classList.remove('hidden');
+    } else if(v==='home' || v==='dashboard'){
+      document.getElementById('homeCard').classList.remove('hidden');
+      renderChartFromStored();
+    }
+  }
+
+  function submitSurvey(){
+    const useFor = document.getElementById('useFor').value;
+    const hoursRaw = document.getElementById('hoursPerDay').value.trim();
+    const hasSolar = document.getElementById('hasSolar').value;
+    const model = document.getElementById('modelSelect').value;
+    const hours = parseFloat(hoursRaw);
+    if(isNaN(hours) || hours<0){
+      document.getElementById('hoursError').classList.remove('hidden');
+      return;
+    } else document.getElementById('hoursError').classList.add('hidden');
+
+    const user = localStorage.getItem(CUR_USER_KEY) || 'guest';
+    const responses = JSON.parse(localStorage.getItem(RESP_KEY)||'{}');
+    responses[user] = { useFor, hoursPerDay: hours, hasSolar, model, submittedAt: new Date().toISOString() };
+    localStorage.setItem(RESP_KEY, JSON.stringify(responses));
+
+    // Create history and store
+    const history = generateSampleHistory(hours, hasSolar, useFor);
+    const histories = JSON.parse(localStorage.getItem(HIST_KEY)||'{}');
+    histories[user] = { history, updatedAt: new Date().toISOString() };
+    localStorage.setItem(HIST_KEY, JSON.stringify(histories));
+
+    // Auto download the JSON so the user has a copy
+    downloadStoredData();
+
+    // Move to dashboard
+    document.getElementById('modelSelectHome').value = model;
+    document.getElementById('currentModel').textContent = model;
+    setSignedAs(user);
+    showView('home');
+  }
+
+  function downloadStoredData(){
+    const users = JSON.parse(localStorage.getItem(USERS_KEY)||'{}');
+    const responses = JSON.parse(localStorage.getItem(RESP_KEY)||'{}');
+    const history = JSON.parse(localStorage.getItem(HIST_KEY)||'{}');
+    const payload = { users, responses, history, exportedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(payload,null,2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'efs_data.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+
+  function generateSampleHistory(hoursPerDay, hasSolar, useType){
+    const factor = (useType==='industry')?5 : (useType==='community')?2.2 : 1.2;
+    const arr=[];
+    for(let i=13;i>=0;i--){
+      const d=new Date(); d.setDate(d.getDate()-i);
+      const variation = 0.8 + Math.random()*0.6;
+      let kwh = Math.round((hoursPerDay * factor * variation)*100)/100;
+      if(hasSolar==='yes') kwh = Math.round(kwh * (0.5 + Math.random()*0.4)*100)/100;
+      arr.push({ date: d.toISOString().slice(0,10), kwh });
+    }
+    return arr;
+  }
+
+  // Chart rendering + prediction
+  function renderChartFromStored(){
+    const user = localStorage.getItem(CUR_USER_KEY) || 'guest';
+    const histories = JSON.parse(localStorage.getItem(HIST_KEY)||'{}');
+    let past = histories[user]?.history || generateSampleHistory(5,'no','household');
+
+    const labels = past.map(p=>p.date);
+    const pastData = past.map(p=>p.kwh);
+
+    // Predict using local model selection
+    const model = document.getElementById('modelSelectHome').value || document.getElementById('modelSelect').value || 'LinearRegression';
+    document.getElementById('currentModel').textContent = model;
+
+    const predicted = predictNextDays(pastData,7,model);
+
+    const predDates = [];
+    for(let i=1;i<=7;i++){ const d=new Date(); d.setDate(d.getDate()+i); predDates.push(d.toISOString().slice(0,10)); }
+
+    const allLabels = labels.concat(predDates);
+    const pastDataset = pastData.concat(new Array(predicted.length).fill(null));
+    const predDataset = new Array(labels.length).fill(null).concat(predicted);
+
+    drawChart(allLabels, pastDataset, predDataset);
+
+    showWeekAnalysis(pastData, predicted, labels, predDates);
+    renderMermaidFlow(model);
+  }
+
+  function drawChart(labels, pastData, predData){
+    const ctx = document.getElementById('energyChart').getContext('2d');
+    if(energyChart) energyChart.destroy();
+    energyChart = new Chart(ctx, {
+      type:'line',
+      data:{
+        labels,
+        datasets:[
+          { label: 'Past usage (kWh)', data: pastData, borderColor:'blue', backgroundColor:'rgba(0,0,255,0.05)', tension:0.2, pointRadius:3 },
+          { label: 'Predicted usage (kWh)', data: predData, borderColor:'red', borderDash:[6,4], backgroundColor:'rgba(255,0,0,0.03)', tension:0.2, pointRadius:2 }
+        ]
+      },
+      options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        scales:{ y: { title: { display:true, text:'Energy usage (kWh)' } }, x: { title: { display:true, text:'Date' } } }
+      }
+    });
+  }
+
+  function predictNextDays(pastData, n, model){
+    // Local simulated prediction: if model includes Linear -> do linear regression
+    if(!pastData || pastData.length===0) return new Array(n).fill(0);
+
+    if(model.toLowerCase().includes('linear')){
+      return linearPredict(pastData, n);
+    }
+
+    // For ARIMA/LSTM/RandomForest -> use linear as fallback + a small random bias to simulate differences
+    const base = linearPredict(pastData, n);
+    return base.map((v,i)=> Math.round((v * (1 + ((model==='LSTM')? (0.02 + Math.random()*0.08) : (model==='ARIMA')? (-0.02 + Math.random()*0.06) : (model==='RandomForest')? (0.03 + Math.random()*0.06) : 0) ))*100)/100);
+  }
+
+  function linearPredict(values, days=7){
+    // simple linear regression: index -> value
+    const xs = values.map((_,i)=>i);
+    const ys = values;
+    const n = xs.length;
+    const meanX = xs.reduce((a,b)=>a+b,0)/n;
+    const meanY = ys.reduce((a,b)=>a+b,0)/n;
+    let num=0, den=0;
+    for(let i=0;i<n;i++){ num += (xs[i]-meanX)(ys[i]-meanY); den += (xs[i]-meanX)(xs[i]-meanX); }
+    const m = den===0?0:num/den;
+    const b = meanY - m*meanX;
+    const res=[];
+    for(let i=n;i<n+days;i++){
+      let v = m*i + b;
+      if(isNaN(v)) v = meanY;
+      res.push(Math.max(0, Math.round(v*100)/100));
+    }
+    return res;
+  }
+
+  function showWeekAnalysis(pastData, predicted, pastLabels, predLabels){
+    const last7 = pastData.slice(-7);
+    const avg = (last7.reduce((a,b)=>a+b,0))/(last7.length||1);
+    const predictedAvg = (predicted.reduce((a,b)=>a+b,0))/(predicted.length||1);
+    document.getElementById('pastAvg').textContent = avg.toFixed(2) + ' kWh';
+    document.getElementById('predAvg').textContent = predictedAvg.toFixed(2) + ' kWh';
+    const alertBox = document.getElementById('mlAlert');
+    if(predictedAvg > avg*1.3){ alertBox.textContent = 'Warning: predicted usage rising significantly'; alertBox.style.color = '#b04444'; }
+    else { alertBox.textContent = 'Usage stable'; alertBox.style.color = '#276749'; }
+    // week analysis text
+    const wa = document.getElementById('weekAnalysis');
+    wa.innerHTML = <div>Past 7-day avg: <strong>${avg.toFixed(2)} kWh</strong></div><div>Next 7-day predicted avg: <strong>${predictedAvg.toFixed(2)} kWh</strong></div>;
+  }
+
+  // Home input predict
+  function updateFromHome(){
+    const raw = document.getElementById('hoursHome').value.trim();
+    const v = parseFloat(raw);
+    if(isNaN(v) || v<0){ alert('Invalid input. Enter numeric hours.'); return; }
+    const user = localStorage.getItem(CUR_USER_KEY) || 'guest';
+    const responses = JSON.parse(localStorage.getItem(RESP_KEY)||'{}');
+    const hist = generateSampleHistory(v, (responses[user]?.hasSolar)||'no', (responses[user]?.useFor)||'household');
+    const histories = JSON.parse(localStorage.getItem(HIST_KEY)||'{}');
+    histories[user] = { history: hist, updatedAt: new Date().toISOString() };
+    localStorage.setItem(HIST_KEY, JSON.stringify(histories));
+    renderChartFromStored();
+  }
+
+  // CSV upload handling
+  function handleFileUpload(e){
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      const txt = ev.target.result;
+      const lines = txt.split(/\r?\n/).filter(Boolean);
+      const parsed = lines.map(l => {
+        const p = l.split(',');
+        return { date: p[0].trim(), kwh: parseFloat(p[1])||0 };
+      });
+      const user = localStorage.getItem(CUR_USER_KEY) || 'guest';
+      const histories = JSON.parse(localStorage.getItem(HIST_KEY)||'{}');
+      histories[user] = { history: parsed, updatedAt: new Date().toISOString() };
+      localStorage.setItem(HIST_KEY, JSON.stringify(histories));
+      alert('History uploaded locally. Rendering chart.');
+      renderChartFromStored();
+    };
+    reader.readAsText(f);
+  }
+
+  // Mermaid flowchart
+  function renderMermaidFlow(model){
+    const code = `graph LR
+A[User Input (hours/day)] --> B[Preprocessing]
+B --> C[Feature generation: day-wise usage]
+C --> D[Model: ${model}]
+D --> E[Forecast & Alerts]
+E --> F[Dashboard & Download]`;
+    try{
+      mermaid.render('theFlow', code, (svg)=>{ document.getElementById('mermaidArea').innerHTML = svg; });
+    }catch(e){
+      document.getElementById('mermaidArea').textContent = 'Flowchart load failed';
+    }
+  }
+
+  // CSV download helper already implemented above
+
+  // Weather (demo) + runtime setter for API key (no CORS/keys here: placeholder)
+  function fetchWeatherDemo(){
+    document.getElementById('weatherContent').innerHTML = <div><strong>Hyderabad</strong></div><div class="small muted">Clear · 29°C · Humidity 45% · Wind 3 m/s</div>;
+  }
+  window.setWeatherApiKey = function(key){
+    // For demo only: not implemented live to avoid exposing API keys in example.
+    if(!key) return alert('Provide API key string');
+    alert('You set a weather API key — in this offline demo it remains a placeholder. To enable live weather, integrate the key in code.');
+  };
+
+  // On-load: check user and show survey or dashboard
+  (function init(){
+    const cur = localStorage.getItem(CUR_USER_KEY);
+    setSignedAs(cur);
+    if(cur) showView('survey');
+    else showView('auth');
+    fetchWeatherDemo();
+  })();
+
+  // Utility to switch model in home view
+  function switchModel(m){
+    document.getElementById('currentModel').textContent = m;
+    renderChartFromStored();
+  }
+</script>
+</body>
+</html>
